@@ -1,5 +1,7 @@
 # Daily Physical AI
 
+**Website:** https://kaarima.github.io/daily-physical-ai/
+
 My illustrated diary: one small thing I learn every day on the way to building robots that work in the real world.
 
 Topics: LeetCode in C++ · robotics · deep learning · physical AI · embedded · agents · papers
@@ -17,6 +19,8 @@ python diary.py preview
 python diary.py save
 ```
 
-Each entry is a folder with short notes and one or two pictures. The script turns them into a page, adds it to this README, and builds a PDF booklet for each finished month.
+To make it your own, edit `config.json` (title, name, topics).
+
+Each entry is a folder with short notes and one or two pictures. The script turns them into a page, adds it to this README and the website, and builds a PDF booklet for each finished month.
 
 </details>

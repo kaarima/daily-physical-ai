@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning diary</title>
+<style>
+@font-face { font-family: Caveat; src: url(fonts/Caveat-Bold.ttf); font-display: swap; }
+@font-face { font-family: Nunito; src: url(fonts/Nunito-Medium.ttf); font-display: swap; }
+:root { --paper: #FBF7EE; --ink: #2B2A28; --soft: #6B675E; --line: #DDD6C6; --empty: #ECE5D6; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 Nunito, system-ui, sans-serif; }
+main, header, footer { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+header { padding-top: 56px; }
+h1, h2 { font-family: Caveat, cursive; line-height: 1; margin: 0; }
+h1 { font-size: clamp(52px, 9vw, 92px); }
+header p { max-width: 54ch; color: var(--soft); margin: 14px 0 0; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.stats { margin: 26px 0 12px; }
+.days { display: grid; grid-template-rows: repeat(7, 13px); grid-auto-flow: column; grid-auto-columns: 13px; gap: 4px; overflow: hidden; justify-content: start; }
+.days i { background: var(--empty); border-radius: 3px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 34px 0 22px; }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 7px 14px; }
+button:hover { border-color: var(--ink); }
+.filters button[aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 26px; }
+.card { padding: 0; border: 0; text-align: left; border-radius: 0; }
+.card img { display: block; width: 100%; aspect-ratio: 4 / 5; border: 1px solid var(--line); }
+.card:hover img { border-color: var(--ink); }
+.card > span { display: block; margin-top: 8px; color: var(--soft); font-size: 15px; }
+.empty { border: 1px dashed var(--soft); padding: 48px 24px; text-align: center; color: var(--soft); }
+.books { margin-top: 56px; }
+.books h2 { font-size: 40px; margin-bottom: 10px; }
+.books a { margin-right: 18px; }
+footer { padding-top: 64px; padding-bottom: 40px; color: var(--soft); font-size: 15px; }
+dialog { border: 0; padding: 0; background: var(--paper); color: var(--ink); width: min(960px, 94vw); max-height: 92vh; }
+dialog::backdrop { background: rgb(43 42 40 / .6); }
+.open { display: grid; grid-template-columns: 1.1fr 1fr; gap: 30px; padding: 26px; }
+.open img { width: 100%; display: block; border: 1px solid var(--line); }
+.open h2 { font-size: 42px; margin: 8px 0 18px; overflow-wrap: anywhere; }
+.open h3 { font: 26px/1 Caveat, cursive; margin: 18px 0 2px; }
+.open p { margin: 0; overflow-wrap: anywhere; }
+.open small { color: var(--soft); font-size: 15px; }
+.links { margin: 24px 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+@media (max-width: 720px) { .open { grid-template-columns: 1fr; padding: 18px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <p id="tagline"></p>
+  <div class="stats" id="stats"></div>
+  <div class="days" id="days" role="img"></div>
+</header>
+<main>
+  <div class="filters" id="filters" role="group" aria-label="Filter by topic"></div>
+  <div class="grid" id="grid"></div>
+  <section class="books" id="books" hidden><h2>Monthly booklets</h2></section>
+</main>
+<footer id="footer"></footer>
+<dialog id="dialog" aria-labelledby="entry-title"></dialog>
+<script src="data.js"></script>
+<script>
+const { config, entries, booklets } = window.DIARY;
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids);
+  return n;
+};
+const url = p => p.split("/").map(encodeURIComponent).join("/");
+const parse = iso => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); };
+const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+const pretty = s => parse(s).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const label = t => t.replaceAll("-", " ");
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const dot = t => { const d = el("span", { className: "dot" }); d.style.background = config.topics[t]; return d; };
+const repo = `https://github.com/${config.github}/${config.repo}`;
+
+document.title = `${config.title} by ${config.author}`;
+$("title").textContent = config.title;
+$("tagline").textContent = config.tagline;
+$("footer").append(`${config.author} · `, el("a", { href: `https://github.com/${config.github}`, textContent: "GitHub" }),
+  " · ", el("a", { href: repo, textContent: "Source" }));
+
+const byDate = new Map(entries.map(e => [e.date, e]));
+const back = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - n);
+const today = new Date();
+let streak = 0, cursor = byDate.has(iso(today)) ? today : back(today, 1);
+while (byDate.has(iso(cursor))) { streak++; cursor = back(cursor, 1); }
+if (entries.length) $("stats").textContent = `${plural(entries.length, "page")} · ${plural(streak, "day")} in a row`;
+
+const weeks = Math.min(53, Math.floor($("days").clientWidth / 17));
+const total = (weeks - 1) * 7 + (today.getDay() + 6) % 7 + 1;
+for (let i = total - 1; i >= 0; i--) {
+  const key = iso(back(today, i)), hit = byDate.get(key), cell = el("i", { title: key });
+  if (hit) { cell.style.background = config.topics[hit.topic]; cell.title = `${key}: ${hit.title}`; }
+  $("days").append(cell);
+}
+$("days").setAttribute("aria-label", `Calendar of learning days, ${plural(byDate.size, "day")} filled`);
+
+function show(topic) {
+  for (const b of $("filters").children) b.setAttribute("aria-pressed", b.dataset.topic === topic);
+  const list = entries.filter(e => !topic || e.topic === topic);
+  $("grid").replaceChildren(...list.map(e => {
+    const b = el("button", { className: "card" },
+      el("img", { src: url(e.page), alt: e.title, loading: "lazy" }), el("span", {}, dot(e.topic), `Day ${e.day}`));
+    b.onclick = () => { location.hash = e.id; };
+    return b;
+  }));
+}
+const used = Object.keys(config.topics).filter(t => entries.some(e => e.topic === t));
+if (entries.length) {
+  for (const t of ["", ...used]) {
+    const b = el("button", {}, ...(t ? [dot(t), label(t)] : ["All"]));
+    b.dataset.topic = t;
+    b.onclick = () => show(t);
+    $("filters").append(b);
+  }
+  show("");
+} else {
+  $("grid").replaceWith(el("p", { className: "empty", textContent: "Day 1 is coming soon." }));
+}
+
+if (booklets.length) {
+  $("books").hidden = false;
+  for (const b of booklets) {
+    const month = parse(b.slice(-11, -4) + "-01").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    $("books").append(el("a", { href: url(b), textContent: `${month} (PDF)` }));
+  }
+}
+
+const dialog = $("dialog");
+function route() {
+  const e = entries.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
+  if (!e) { if (dialog.open) dialog.close(); return; }
+  const close = el("button", { textContent: "Close" });
+  close.onclick = () => dialog.close();
+  const text = el("div", {},
+    el("small", {}, dot(e.topic), `Day ${e.day} · ${pretty(e.date)} · ${label(e.topic)}`),
+    el("h2", { id: "entry-title", textContent: e.title }),
+    ...e.notes.flatMap(([h, t]) => [el("h3", { textContent: h }), el("p", { textContent: t })]),
+    el("div", { className: "links" },
+      ...e.files.map(f => el("a", { href: f.endsWith(".cpp") || f.endsWith(".py") ? `${repo}/blob/main/${url(f)}` : url(f), textContent: f.split("/").pop() }))),
+    close);
+  dialog.replaceChildren(el("div", { className: "open" }, el("img", { src: url(e.page), alt: "" }), text));
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+dialog.addEventListener("close", () => { if (location.hash) history.replaceState(null, "", location.pathname + location.search); });
+dialog.addEventListener("click", ev => { if (ev.target === dialog) dialog.close(); });
+addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

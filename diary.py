@@ -7,6 +7,7 @@
   python diary.py pdf 2027-01                                  build a month's booklet
 """
 import datetime
+import json
 import pathlib
 import re
 import subprocess
@@ -20,15 +21,8 @@ except ImportError:
 
 ROOT = pathlib.Path(__file__).resolve().parent
 DIARY, BOOKS, FONTS = ROOT / "diary", ROOT / "booklets", ROOT / "fonts"
-TOPICS = {
-    "leetcode": "#E08A1E",
-    "robotics": "#1D9E75",
-    "deep-learning": "#6C63D9",
-    "physical-ai": "#D85A30",
-    "embedded": "#2F7FC9",
-    "agents": "#C9487A",
-    "papers": "#5E7A2E",
-}
+CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+TOPICS = CONFIG["topics"]
 SECTIONS = ["I learned", "It clicked when", "Still confused by"]
 IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 W, H, M = 1080, 1350, 80
@@ -61,8 +55,8 @@ class Entry:
             m = re.search(rf"^## {name}[ \t]*$(.*?)(?=^## |\Z)", text, re.M | re.S)
             self.notes[name] = " ".join(m.group(1).split()) if m else ""
         self.images = sorted(p for p in folder.iterdir()
-                             if p.suffix.lower() in IMAGES and p.name != "page.png")
-        self.page = folder / "page.png"
+                             if p.suffix.lower() in IMAGES and p.name != "page.jpg")
+        self.page = folder / "page.jpg"
 
     def problems(self):
         found = []
@@ -219,7 +213,7 @@ def render(entry, day):
         draw.text((M, y + head - 10), name, font=font("Caveat-Bold.ttf", head),
                   fill=color, anchor="ls")
         y = write(draw, M, y + head + 2, lines, "Nunito-Medium.ttf", body, step, INK) + 30
-    page.save(entry.page)
+    page.save(entry.page, quality=90, subsampling=0)
 
 
 def clean_photo(path):
@@ -252,7 +246,10 @@ def booklet(month, entries):
     cover = Image.new("RGB", (W, H), PAPER)
     draw = ImageDraw.Draw(cover)
     draw.rectangle((0, 0, W, 18), fill=INK)
-    draw.text((M, 600), "Daily Physical AI", font=font("Caveat-Bold.ttf", 130), fill=INK, anchor="ls")
+    size = 130
+    while font("Caveat-Bold.ttf", size).getlength(CONFIG["title"]) > W - 2 * M and size > 40:
+        size -= 6
+    draw.text((M, 600), CONFIG["title"], font=font("Caveat-Bold.ttf", size), fill=INK, anchor="ls")
     draw.text((M, 680), f"{chosen[0].date:%B %Y}", font=font("Nunito-Medium.ttf", 48), fill=SOFT, anchor="ls")
     count = f"{len(chosen)} page" + ("s" if len(chosen) > 1 else "")
     draw.text((M, 740), count, font=font("Nunito-Medium.ttf", 34), fill=SOFT, anchor="ls")
@@ -278,7 +275,7 @@ def update_readme(entries, days):
             for e in latest[i:i + 3]:
                 link, t = rel(e.folder), esc(e.title)
                 out.append(f'<td width="33%" valign="top"><a href="{link}">'
-                           f'<img src="{link}/page.png" alt="{t}"></a><br>'
+                           f'<img src="{link}/page.jpg" alt="{t}"></a><br>'
                            f"<b>Day {days[e.date]}</b> · {t}</td>")
             out.append("</tr>")
         out.append("</table>")
@@ -294,6 +291,24 @@ def update_readme(entries, days):
         sys.exit(f"README.md must contain {START} and {END} once each.")
     head, tail = text.split(START)[0], text.split(END)[1]
     readme.write_text(head + START + "\n" + "\n".join(out) + "\n" + END + tail, encoding="utf-8")
+
+
+def update_site(entries, days):
+    """Write the data that index.html displays."""
+    data = {
+        "config": CONFIG,
+        "entries": [{
+            "id": e.folder.name, "date": e.date.isoformat(), "day": days[e.date],
+            "topic": e.topic, "title": e.title, "page": rel(e.page),
+            "notes": [[n, t] for n, t in e.notes.items() if t],
+            "files": [rel(p) for p in sorted(e.folder.iterdir())
+                      if p.is_file() and p.name not in ("entry.md", "page.jpg")
+                      and not p.name.startswith(".")],
+        } for e in entries[::-1]],
+        "booklets": [rel(b) for b in sorted(BOOKS.glob("*.pdf"), reverse=True)],
+    }
+    (ROOT / "data.js").write_text(
+        "window.DIARY = " + json.dumps(data, indent=1) + ";\n", encoding="utf-8")
 
 
 # ---------- commands ----------
@@ -337,6 +352,7 @@ def build():
         if month < this_month and not (BOOKS / f"{month}.pdf").exists():
             booklet(month, entries)
     update_readme(entries, days)
+    update_site(entries, days)
     return entries
 
 
@@ -356,13 +372,14 @@ def main(args):
         new(args[1], args[2])
     elif args == ["preview"]:
         build()
-        print("Open page.png in your entry folder to check it. Nothing was pushed.")
+        print("Open index.html to check the website. Nothing was pushed.")
     elif args == ["save"]:
         save()
     elif len(args) == 2 and args[0] == "pdf":
         entries = build()
         booklet(args[1], entries)
         update_readme(entries, day_numbers(entries))
+        update_site(entries, day_numbers(entries))
     else:
         sys.exit(__doc__)
 
