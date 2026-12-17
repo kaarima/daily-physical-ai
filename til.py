@@ -14,7 +14,8 @@ ROOT = pathlib.Path(__file__).resolve().parent
 TOPICS = {
     "leetcode": "cpp",
     "robotics": "md",
-    "ml": "md",
+    "deep-learning": "md",
+    "physical-ai": "md",
     "embedded": "md",
     "agents": "md",
     "papers": "md",
