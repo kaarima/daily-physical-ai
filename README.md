@@ -1,25 +1,22 @@
 # Daily Physical AI
 
-One small thing I learn every day on the way to building robots that work in the real world.
+My illustrated diary: one small thing I learn every day on the way to building robots that work in the real world.
 
-| Folder | What goes in |
-|---|---|
-| `leetcode/` | Algorithm problems in C++ |
-| `robotics/` | Kinematics, control, SLAM, ROS 2, simulation |
-| `deep-learning/` | Neural networks built from scratch: backprop, CNNs, transformers, diffusion |
-| `physical-ai/` | Robot learning: imitation learning, RL, VLAs, world models, sim-to-real |
-| `embedded/` | Firmware, RTOS, electronics |
-| `agents/` | LLMs and agentic systems |
-| `papers/` | Short paper notes |
+Topics: LeetCode in C++ · robotics · deep learning · physical AI · embedded · agents · papers
 
-## Log
+<!-- diary:start -->
+<!-- diary:end -->
 
-<!-- index:start -->
-<!-- index:end -->
-
-## Usage
+<details>
+<summary>How it works</summary>
 
 ```
-python til.py new leetcode "Two Sum"
-python til.py save
+python -m pip install -r requirements.txt
+python diary.py new robotics "Why my robot arm overshoots"
+python diary.py preview
+python diary.py save
 ```
+
+Each entry is a folder with short notes and one or two pictures. The script turns them into a page, adds it to this README, and builds a PDF booklet for each finished month.
+
+</details>
