@@ -21,6 +21,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .days { display: grid; grid-template-rows: repeat(7, 13px); grid-auto-flow: column; grid-auto-columns: 13px; gap: 4px; overflow: hidden; justify-content: start; }
 .days i { background: var(--empty); border-radius: 3px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 34px 0 22px; }
+#courses { margin-top: -10px; }
+#courses[hidden] { display: none; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 7px 14px; }
 button:hover { border-color: var(--ink); }
 .filters button[aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -56,6 +58,7 @@ dialog::backdrop { background: rgb(43 42 40 / .6); }
 </header>
 <main>
   <div class="filters" id="filters" role="group" aria-label="Filter by topic"></div>
+  <div class="filters" id="courses" role="group" aria-label="Filter by course" hidden></div>
   <div class="grid" id="grid"></div>
   <section class="books" id="books" hidden><h2>Monthly booklets</h2></section>
 </main>
@@ -101,12 +104,20 @@ for (let i = total - 1; i >= 0; i--) {
 }
 $("days").setAttribute("aria-label", `Calendar of learning days, ${plural(byDate.size, "day")} filled`);
 
-function show(topic) {
+const allCourses = [...new Set(entries.map(e => e.course).filter(Boolean))].sort();
+function show(topic, course = "") {
   for (const b of $("filters").children) b.setAttribute("aria-pressed", b.dataset.topic === topic);
-  const list = entries.filter(e => !topic || e.topic === topic);
+  $("courses").hidden = topic !== "university" || allCourses.length < 2;
+  $("courses").replaceChildren(...["", ...allCourses].map(c => {
+    const b = el("button", { textContent: c || "All courses" });
+    b.setAttribute("aria-pressed", c === course);
+    b.onclick = () => { const i = [...$("courses").children].indexOf(b); show(topic, c); $("courses").children[i].focus(); };
+    return b;
+  }));
+  const list = entries.filter(e => (!topic || e.topic === topic) && (!course || e.course === course));
   $("grid").replaceChildren(...list.map(e => {
     const b = el("button", { className: "card" },
-      el("img", { src: url(e.page), alt: e.title, loading: "lazy" }), el("span", {}, dot(e.topic), `Day ${e.day}`));
+      el("img", { src: url(e.page), alt: e.title, loading: "lazy" }), el("span", {}, dot(e.topic), `Day ${e.day}${e.course ? ` · ${e.course}` : ""}`));
     b.onclick = () => { location.hash = e.id; };
     return b;
   }));
@@ -139,7 +150,7 @@ function route() {
   const close = el("button", { textContent: "Close" });
   close.onclick = () => dialog.close();
   const text = el("div", {},
-    el("small", {}, dot(e.topic), `Day ${e.day} · ${pretty(e.date)} · ${label(e.topic)}`),
+    el("small", {}, dot(e.topic), `Day ${e.day} · ${pretty(e.date)} · ${e.course || label(e.topic)}`),
     el("h2", { id: "entry-title", textContent: e.title }),
     ...e.notes.flatMap(([h, t]) => [el("h3", { textContent: h }), el("p", { textContent: t })]),
     el("div", { className: "links" },

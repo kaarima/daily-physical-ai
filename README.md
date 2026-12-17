@@ -4,7 +4,7 @@
 
 My illustrated diary: one small thing I learn every day on the way to building robots that work in the real world.
 
-Topics: LeetCode in C++ · robotics · deep learning · physical AI · embedded · agents · papers
+Topics: LeetCode in C++ · robotics · deep learning · physical AI · embedded · agents · papers · university courses (IIA4, INSAT)
 
 <!-- diary:start -->
 <!-- diary:end -->
@@ -15,6 +15,7 @@ Topics: LeetCode in C++ · robotics · deep learning · physical AI · embedded 
 ```
 python -m pip install -r requirements.txt
 python diary.py new robotics "Why my robot arm overshoots"
+python diary.py new university "SMV" "Kalman criterion"
 python diary.py preview
 python diary.py save
 ```

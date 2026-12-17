@@ -2,6 +2,7 @@
 """My illustrated learning diary.
 
   python diary.py new robotics "Why my robot arm overshoots"   start today's page
+  python diary.py new university "SMV" "Kalman criterion"       same, for a course
   python diary.py preview                                      build pages, no push
   python diary.py save                                         build, commit, push
   python diary.py pdf 2027-01                                  build a month's booklet
@@ -12,6 +13,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import unicodedata
 from functools import lru_cache
 
 try:
@@ -23,7 +25,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 DIARY, BOOKS, FONTS = ROOT / "diary", ROOT / "booklets", ROOT / "fonts"
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 TOPICS = CONFIG["topics"]
-SECTIONS = ["I learned", "It clicked when", "Still confused by"]
+SECTIONS = ["I learned", "It clicked when", "Exam trap", "Still confused by"]
 IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 W, H, M = 1080, 1350, 80
 PAPER, INK, SOFT = "#FBF7EE", "#2B2A28", "#77736A"
@@ -50,6 +52,8 @@ class Entry:
         topic = re.search(r"^Topic: *(\S+)", text, re.M)
         self.title = title.group(1).strip() if title else ""
         self.topic = topic.group(1) if topic else ""
+        course = re.search(r"^Course: *(.+)$", text, re.M)
+        self.course = course.group(1).strip() if course else ""
         self.notes = {}
         for name in SECTIONS:
             m = re.search(rf"^## {name}[ \t]*$(.*?)(?=^## |\Z)", text, re.M | re.S)
@@ -64,6 +68,8 @@ class Entry:
             found.append("the title is missing")
         if self.topic not in TOPICS:
             found.append("unknown topic, use one of: " + ", ".join(TOPICS))
+        if self.topic == "university" and not self.course:
+            found.append('add a "Course: ..." line under the topic')
         if not self.notes["I learned"]:
             found.append('"I learned" is empty')
         if not self.images:
@@ -172,8 +178,11 @@ def render(entry, day):
     small = font("Nunito-Medium.ttf", 30)
     d = entry.date
     draw.text((M, 92), f"Day {day}  ·  {d.day} {d:%B %Y}", font=small, fill=SOFT, anchor="ls")
-    label = entry.topic.replace("-", " ")
-    draw.text((W - M, 92), label, font=small, fill=color, anchor="rs")
+    label = entry.course or entry.topic.replace("-", " ")
+    size = 30
+    while font("Nunito-Medium.ttf", size).getlength(label) > 480 and size > 16:
+        size -= 2
+    draw.text((W - M, 92), label, font=font("Nunito-Medium.ttf", size), fill=color, anchor="rs")
 
     size = 92
     title = wrap(entry.title, "Caveat-Bold.ttf", size, inner)
@@ -299,7 +308,7 @@ def update_site(entries, days):
         "config": CONFIG,
         "entries": [{
             "id": e.folder.name, "date": e.date.isoformat(), "day": days[e.date],
-            "topic": e.topic, "title": e.title, "page": rel(e.page),
+            "topic": e.topic, "course": e.course, "title": e.title, "page": rel(e.page),
             "notes": [[n, t] for n, t in e.notes.items() if t],
             "files": [rel(p) for p in sorted(e.folder.iterdir())
                       if p.is_file() and p.name not in ("entry.md", "page.jpg")
@@ -313,18 +322,22 @@ def update_site(entries, days):
 
 # ---------- commands ----------
 
-def new(topic, title):
+def new(topic, title, course=""):
     if topic not in TOPICS:
         sys.exit("Topics: " + ", ".join(TOPICS))
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60].strip("-")
+    plain = unicodedata.normalize("NFKD", f"{course} {title}".lower())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    slug = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:60].strip("-")
     if not slug:
         sys.exit("The title needs at least one letter or digit (a-z, 0-9).")
     folder = DIARY / f"{datetime.date.today().isoformat()}-{slug}"
     if folder.exists():
         sys.exit(f"Already exists: {rel(folder)}")
     folder.mkdir(parents=True)
-    body = "\n".join(f"## {name}\n\n" for name in SECTIONS)
-    (folder / "entry.md").write_text(f"# {title}\n\nTopic: {topic}\n\n{body}", encoding="utf-8")
+    names = [n for n in SECTIONS if course or n != "Exam trap"]
+    body = "\n".join(f"## {name}\n\n" for name in names)
+    head = f"Topic: {topic}\n" + (f"Course: {course}\n" if course else "")
+    (folder / "entry.md").write_text(f"# {title}\n\n{head}\n{body}", encoding="utf-8")
     if topic == "leetcode":
         (folder / "solution.cpp").write_text(CPP.format(title=title), encoding="utf-8")
     print(f"Created {rel(folder)}\n1. Fill in entry.md\n2. Put one or two pictures in the folder"
@@ -360,7 +373,7 @@ def save():
     entries = build()
     git("add", "-A")
     added = git("diff", "--cached", "--name-only", "-z", "--diff-filter=A").split("\0")
-    names = [f"{e.topic}: {e.title}" for e in entries if rel(e.folder / "entry.md") in added]
+    names = [f"{e.course or e.topic}: {e.title}" for e in entries if rel(e.folder / "entry.md") in added]
     if git("status", "--porcelain").strip():
         git("commit", "-m", ", ".join(names) or "Update diary")
     git("push", "-u", "origin", "HEAD")
@@ -368,7 +381,11 @@ def save():
 
 
 def main(args):
-    if len(args) == 3 and args[0] == "new":
+    if args[:2] == ["new", "university"]:
+        if len(args) != 4:
+            sys.exit('For a course: python diary.py new university "SMV" "Kalman criterion"')
+        new("university", args[3], args[2])
+    elif len(args) == 3 and args[0] == "new":
         new(args[1], args[2])
     elif args == ["preview"]:
         build()

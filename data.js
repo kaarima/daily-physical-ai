@@ -12,7 +12,8 @@ window.DIARY = {
    "physical-ai": "#D85A30",
    "embedded": "#2F7FC9",
    "agents": "#C9487A",
-   "papers": "#5E7A2E"
+   "papers": "#5E7A2E",
+   "university": "#A63D57"
   }
  },
  "entries": [],
